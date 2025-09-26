@@ -1,10 +1,10 @@
 # Risk Calculator - ASP.NET Web Forms Application v2.1
 
-This project is a modernized conversion of a legacy Python 2.7 risk calculator application to ASP.NET Web Forms with enhanced features including ASCX user controls, ViewState/SessionState management, and comprehensive unit testing.
+This project is a sample asp.net webform application features including ASCX user controls, ViewState/SessionState management, and comprehensive unit testing.
 
 ## Project Overview
 
-The original Python application was a CGI-based financial risk management system that provided:
+The application is a financial risk management system that provide:
 - Value at Risk (VaR) calculations
 - Portfolio analysis
 - Monte Carlo simulations
@@ -121,13 +121,13 @@ This ASP.NET Web Forms version provides the same functionality with a modern, re
 
 ### Prerequisites
 - Visual Studio 2019 or later
-- .NET Framework 4.8
+- .NET Framework 4.6.2
 - IIS Express (included with Visual Studio)
 
 ### Running the Application
 1. Open `RiskCalculatorWebForm.sln` in Visual Studio
 2. Restore NuGet packages if prompted
-3. Set `RiskCalculatorWebForm` as the startup project
+3. Set `risk-calculator-webapp` as the startup project
 4. Press F5 or click "Start Debugging"
 5. The application will open in your default browser
 
