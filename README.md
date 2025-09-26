@@ -1,4 +1,4 @@
-# Risk Calculator - ASP.NET Web Forms Application v2.1
+# Risk Calculator - ASP.NET Web Forms Application
 
 This project is a sample asp.net webform application features including ASCX user controls, ViewState/SessionState management, and comprehensive unit testing.
 
