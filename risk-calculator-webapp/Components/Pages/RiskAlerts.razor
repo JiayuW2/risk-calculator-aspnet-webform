@@ -1,0 +1,135 @@
+@namespace risk.calculator.webapp.Components.Pages.RiskAlerts
+
+@page "/RiskAlerts"
+@rendermode InteractiveServer
+@using Microsoft.Extensions.Logging
+@inject ILogger<RiskAlerts> Logger
+@inject IJSRuntime JSRuntime
+@inject RiskAlertService RiskAlertServiceInjected
+
+<PageTitle>Risk Alerts - Risk Calculator</PageTitle>
+
+<link href="Content/Site.css" rel="stylesheet" type="text/css" />
+
+<div class="container">
+    <header>
+        <h2>Risk Alert System</h2>
+    </header>
+
+    <div class="content">
+        <div class="alerts-controls">
+            <button class="btn btn-danger" @onclick="ClearAlertsClick">Clear All Alerts</button>
+        </div>
+
+        @if (_showNoAlerts)
+        {
+            <div class="no-alerts-panel">
+                <div class="alert alert-info">
+                    <strong>No Risk Alerts</strong>
+                    <p>No risk alerts at this time. The system will automatically generate alerts when risk thresholds are exceeded.</p>
+                </div>
+            </div>
+        }
+
+        @if (_showAlertsList)
+        {
+            <div class="alerts-list-panel">
+                <h3>Active Risk Alerts</h3>
+                @foreach (var alertItem in _alertObjects)
+                {
+                    <div class="alert alert-warning alert-item">
+                        <span class="alert-time">@alertItem.Time</span>
+                        <span class="alert-message">@alertItem.Message</span>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="alert-stats">
+            <p><strong>Total Alerts:</strong> @_alertCount</p>
+            <p><strong>Last Updated:</strong> @_lastUpdated</p>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <NavLink href="/Default" class="nav-link">
+            ← Back to Main
+        </NavLink>
+    </nav>
+</div>
+
+@code {
+    private RiskAlertService _alertService = default!;
+    // Injected via @inject above
+    private bool _showNoAlerts = false;
+    private bool _showAlertsList = false;
+    private List<AlertDisplayItem> _alertObjects = new List<AlertDisplayItem>();
+    private string _alertCount = "0";
+    private string _lastUpdated = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _alertService = RiskAlertServiceInjected;
+        LoadAlerts();
+    }
+
+    private void LoadAlerts()
+    {
+        try
+        {
+            var alerts = _alertService.GetAlerts();
+
+            if (alerts.Count == 0)
+            {
+                _showNoAlerts = true;
+                _showAlertsList = false;
+                _alertObjects = new List<AlertDisplayItem>();
+            }
+            else
+            {
+                _showNoAlerts = false;
+                _showAlertsList = true;
+
+                _alertObjects = new List<AlertDisplayItem>();
+                foreach (var alert in alerts)
+                {
+                    _alertObjects.Add(new AlertDisplayItem
+                    {
+                        Message = alert,
+                        Time = DateTime.Now.ToString("HH:mm:ss")
+                    });
+                }
+            }
+
+            _alertCount = alerts.Count.ToString();
+            _lastUpdated = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading risk alerts.");
+        }
+    }
+
+    private async Task ClearAlertsClick()
+    {
+        try
+        {
+            bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to clear all alerts?");
+            if (confirmed)
+            {
+                _alertService.ClearAlerts();
+                LoadAlerts();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error clearing risk alerts.");
+        }
+    }
+
+    private class AlertDisplayItem
+    {
+        public string Message { get; set; } = string.Empty;
+        public string Time { get; set; } = string.Empty;
+    }
+}

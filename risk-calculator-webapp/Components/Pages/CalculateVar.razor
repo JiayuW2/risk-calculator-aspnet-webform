@@ -1,0 +1,113 @@
+@namespace risk.calculator.webapp.Components.Pages.CalculateVar
+
+@page "/CalculateVar"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+@using risk.calculator.webapp.Components
+@using risk.calculator.webapp
+
+@using Microsoft.Extensions.Logging
+@inject ILogger<CalculateVar> Logger
+@inject IHttpContextAccessor HttpContextAccessor
+@inject NavigationManager NavigationManager
+
+<link href="Content/Site.css" rel="stylesheet" type="text/css" />
+
+<div class="container">
+    <header>
+        <h2>Value at Risk (VaR) Calculator</h2>
+    </header>
+
+    <NavigationControl />
+
+    <div class="content">
+        <VarCalculationControl
+            OnVaRCalculated="VarCalcControl_VaRCalculated"
+            OnCalculationReset="VarCalcControl_CalculationReset" />
+
+        <div class="calculation-stats">
+            <h4>Calculation Statistics</h4>
+            <table class="stats-table">
+                <tr>
+                    <td>Total Calculations This Session:</td>
+                    <td>@lblTotalCalculations</td>
+                </tr>
+                <tr>
+                    <td>Last Calculation Time:</td>
+                    <td>@lblLastCalculationTime</td>
+                </tr>
+                <tr>
+                    <td>Session Duration:</td>
+                    <td>@lblSessionDuration</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <NavLink href="/Default" class="nav-link">
+            ← Back to Main
+        </NavLink>
+    </nav>
+</div>
+
+@code {
+    public class VaRCalculationEventArgs : EventArgs
+    {
+        public object Result { get; set; }
+    }
+
+    private string lblTotalCalculations = string.Empty;
+    private string lblLastCalculationTime = string.Empty;
+    private string lblSessionDuration = string.Empty;
+
+    private int _totalCalculations = 0;
+    private DateTime? _lastCalculationTime = null;
+    private DateTime _sessionStartTime = DateTime.Now;
+
+    protected override void OnInitialized()
+    {
+        _sessionStartTime = DateTime.Now;
+        _totalCalculations = 0;
+        _lastCalculationTime = null;
+
+        Logger.LogInformation("CalculateVar page initialized. Session started at {SessionStartTime}", _sessionStartTime);
+
+        UpdateStatistics();
+    }
+
+    private void VarCalcControl_VaRCalculated()
+    {
+        _totalCalculations += 1;
+        _lastCalculationTime = DateTime.Now;
+
+        Logger.LogInformation("VaR calculation completed. Total calculations this session: {TotalCalculations}", _totalCalculations);
+
+        UpdateStatistics();
+    }
+
+    private void VarCalcControl_CalculationReset()
+    {
+        Logger.LogInformation("Calculation reset triggered.");
+        UpdateStatistics();
+    }
+
+    private void UpdateStatistics()
+    {
+        lblTotalCalculations = _totalCalculations.ToString();
+
+        if (_lastCalculationTime.HasValue)
+        {
+            lblLastCalculationTime = _lastCalculationTime.Value.ToString("yyyy-MM-dd HH:mm:ss");
+        }
+        else
+        {
+            lblLastCalculationTime = "No calculations yet";
+        }
+
+        TimeSpan duration = DateTime.Now - _sessionStartTime;
+        lblSessionDuration = $"{duration.Hours:D2}:{duration.Minutes:D2}:{duration.Seconds:D2}";
+    }
+}

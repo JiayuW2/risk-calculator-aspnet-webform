@@ -1,0 +1,282 @@
+@namespace risk.calculator.webapp.Components.Controls.VarCalculationControl
+
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components
+@using Microsoft.Extensions.Logging
+@using System.ComponentModel.DataAnnotations
+@inject ILogger<VarCalculationControl> Logger
+@inject NavigationManager NavigationManager
+@inject IHttpContextAccessor HttpContextAccessor
+
+<div class="var-calculation-control">
+
+    @if (showForm)
+    {
+        <div class="form-panel">
+            <EditForm Model="@formModel" OnValidSubmit="btnCalculate_Click" FormName="VarCalculationForm">
+                <DataAnnotationsValidator />
+
+                <div class="form-group">
+                    <label for="txtSymbol">Stock Symbol:</label>
+                    <InputText id="txtSymbol" class="form-control" @bind-Value="formModel.Symbol" />
+                    <ValidationMessage For="@(() => formModel.Symbol)" class="error-message" />
+                </div>
+
+                <div class="form-group">
+                    <label for="txtAmount">Amount ($):</label>
+                    <InputText id="txtAmount" class="form-control" @bind-Value="formModel.AmountText" />
+                    <ValidationMessage For="@(() => formModel.AmountText)" class="error-message" />
+                </div>
+
+                <div class="form-group">
+                    <button type="submit" class="btn btn-primary">Calculate Risk</button>
+                    <button type="button" class="btn btn-secondary" @onclick="btnReset_Click">Reset</button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (showResults && currentResult != null)
+    {
+        <div class="results-panel">
+            <h3>Risk Analysis for <span>@currentResult.Symbol</span></h3>
+
+            <table class="results-table">
+                <tr>
+                    <td>Investment Amount</td>
+                    <td>@string.Format("${0:N2}", currentResult.Amount)</td>
+                </tr>
+                <tr>
+                    <td>Daily VaR (95%)</td>
+                    <td>@string.Format("${0:N2}", currentResult.VaR)</td>
+                </tr>
+                <tr>
+                    <td>Credit Risk Score</td>
+                    <td>@string.Format("{0:F1}/10", currentResult.CreditRisk)</td>
+                </tr>
+                <tr>
+                    <td>Risk Level</td>
+                    <td><span class="@("risk-level " + currentResult.RiskLevel?.ToLower())">@currentResult.RiskLevel</span></td>
+                </tr>
+            </table>
+
+            <div class="form-group">
+                <button type="button" class="btn btn-secondary" @onclick="btnNewCalculation_Click">New Calculation</button>
+            </div>
+        </div>
+    }
+
+    <div class="error-panel">
+        @if (showError)
+        {
+            <span class="error-message">@errorMessage</span>
+        }
+    </div>
+
+</div>
+
+@code {
+    // Parameters replacing traditional .NET events (Requirement 15)
+    [Parameter] public EventCallback<VaRCalculationEventArgs> OnVaRCalculated { get; set; }
+    [Parameter] public EventCallback OnCalculationReset { get; set; }
+
+    // Optional default values injectable by parent
+    [Parameter] public string DefaultSymbol { get; set; } = "AAPL";
+    [Parameter] public string DefaultAmount { get; set; } = "100000";
+
+    // UI state (replaces Panel Visible toggling)
+    private bool showForm = true;
+    private bool showResults = false;
+    private bool showError = false;
+    private string errorMessage = string.Empty;
+
+    // Replaces hidden fields and ViewState
+    private string hfLastCalculation = string.Empty;
+    private int calculationCount = 0;
+    private List<VaRCalculationResult> calculationHistory = new List<VaRCalculationResult>();
+
+    // Current result for display
+    private VaRCalculationResult currentResult = null;
+
+    // Form model for validation
+    private VarFormModel formModel = new VarFormModel();
+
+    protected override void OnInitialized()
+    {
+        // Replaces Page_Load !IsPostBack initialization
+        formModel.Symbol = DefaultSymbol;
+        formModel.AmountText = DefaultAmount;
+    }
+
+    // Public properties for parent components to access (Requirement: keep public surface)
+    public string Symbol
+    {
+        get => formModel.Symbol;
+        set => formModel.Symbol = value;
+    }
+
+    public decimal Amount
+    {
+        get => decimal.TryParse(formModel.AmountText, out decimal amount) ? amount : 0;
+        set => formModel.AmountText = value.ToString("F2");
+    }
+
+    public int CalculationCount => calculationCount;
+
+    public List<VaRCalculationResult> CalculationHistory => calculationHistory;
+
+    private async Task btnCalculate_Click()
+    {
+        try
+        {
+            string symbol = formModel.Symbol?.Trim().ToUpper() ?? string.Empty;
+
+            if (!decimal.TryParse(formModel.AmountText, out decimal amount))
+            {
+                ShowError("Please enter a valid numeric amount.");
+                return;
+            }
+
+            // Calculate VaR using business logic
+            var riskCalculator = new RiskCalculator();
+            decimal varValue = riskCalculator.CalculateVaR(symbol, amount);
+            decimal creditRisk = riskCalculator.CalculateCreditRisk(symbol);
+            string riskLevel = riskCalculator.GetRiskLevel(varValue / amount);
+
+            // Create result object
+            var result = new VaRCalculationResult
+            {
+                Symbol = symbol,
+                Amount = amount,
+                VaR = varValue,
+                CreditRisk = creditRisk,
+                RiskLevel = riskLevel,
+                CalculatedAt = DateTime.Now
+            };
+
+            // Update history (replaces ViewState["CalculationHistory"])
+            calculationHistory.Add(result);
+
+            // Update calculation count (replaces hfCalculationCount hidden field)
+            calculationCount++;
+
+            // Store last calculation string (replaces hfLastCalculation hidden field)
+            hfLastCalculation = $"{symbol}|{amount}|{varValue}|{creditRisk}|{riskLevel}";
+
+            // Display results
+            DisplayResults(result);
+
+            // Raise EventCallback for parent component (replaces VaRCalculated?.Invoke)
+            await OnVaRCalculated.InvokeAsync(new VaRCalculationEventArgs(result));
+
+            // Check for high risk and add alert
+            if (varValue / amount > 0.05m)
+            {
+                var alertService = new RiskAlertService(HttpContextAccessor);
+                alertService.AddAlert($"HIGH RISK: {symbol} VaR exceeds 5% threshold at {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "An error occurred during VaR calculation.");
+            ShowError($"An error occurred during calculation: {ex.Message}");
+        }
+    }
+
+    private async Task btnReset_Click()
+    {
+        ResetForm();
+        // Raise EventCallback for parent component (replaces CalculationReset?.Invoke)
+        await OnCalculationReset.InvokeAsync();
+    }
+
+    private void btnNewCalculation_Click()
+    {
+        ResetForm();
+    }
+
+    private void DisplayResults(VaRCalculationResult result)
+    {
+        currentResult = result;
+        showForm = false;
+        showResults = true;
+        showError = false;
+    }
+
+    private void ResetForm()
+    {
+        showForm = true;
+        showResults = false;
+        showError = false;
+        errorMessage = string.Empty;
+
+        // Restore defaults (replaces Session["DefaultSymbol"] / Session["DefaultAmount"])
+        formModel.Symbol = !string.IsNullOrEmpty(DefaultSymbol) ? DefaultSymbol : "AAPL";
+        formModel.AmountText = !string.IsNullOrEmpty(DefaultAmount) ? DefaultAmount : "100000";
+    }
+
+    private void ShowError(string message)
+    {
+        errorMessage = message;
+        showError = true;
+        showForm = true;
+        showResults = false;
+    }
+
+    // ---------------------------------------------------------------------------
+    // Form model with DataAnnotations (replaces ASP.NET validators)
+    // ---------------------------------------------------------------------------
+    private class VarFormModel
+    {
+        [Required(ErrorMessage = "Stock symbol is required")]
+        public string Symbol { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Amount is required")]
+        [RegularExpression(@"^\d+(\.\d{1,2})?$", ErrorMessage = "Please enter a valid amount")]
+        [ValidAmount(ErrorMessage = "Amount must be between $0.01 and $999,999,999.99")]
+        public string AmountText { get; set; } = string.Empty;
+    }
+
+    // Custom range validator for the amount string field
+    private class ValidAmountAttribute : ValidationAttribute
+    {
+        protected override ValidationResult IsValid(object value, ValidationContext validationContext)
+        {
+            if (value is string text && decimal.TryParse(text, out decimal amount))
+            {
+                if (amount >= 0.01m && amount <= 999999999.99m)
+                {
+                    return ValidationResult.Success;
+                }
+                return new ValidationResult(ErrorMessage ?? "Amount must be between $0.01 and $999,999,999.99");
+            }
+            return ValidationResult.Success; // Let Required/Regex handle other cases
+        }
+    }
+
+    // ---------------------------------------------------------------------------
+    // Types defined in the original .cs file (Requirement 17)
+    // ---------------------------------------------------------------------------
+
+    [Serializable]
+    public class VaRCalculationEventArgs : EventArgs
+    {
+        public VaRCalculationResult Result { get; }
+
+        public VaRCalculationEventArgs(VaRCalculationResult result)
+        {
+            Result = result;
+        }
+    }
+
+    [Serializable]
+    public class VaRCalculationResult
+    {
+        public string Symbol { get; set; }
+        public decimal Amount { get; set; }
+        public decimal VaR { get; set; }
+        public decimal CreditRisk { get; set; }
+        public string RiskLevel { get; set; }
+        public DateTime CalculatedAt { get; set; }
+    }
+}

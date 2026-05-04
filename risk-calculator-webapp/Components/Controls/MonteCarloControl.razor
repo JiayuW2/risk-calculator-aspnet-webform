@@ -1,0 +1,297 @@
+@namespace risk.calculator.webapp.Components.Controls.MonteCarloControl
+
+@rendermode InteractiveServer
+@using System.Diagnostics
+@using Microsoft.Extensions.Logging
+
+@inject ILogger<MonteCarloControl> Logger
+
+<div class="monte-carlo-control">
+    <div class="simulation-controls">
+        <h4>Monte Carlo Risk Simulation</h4>
+
+        <div class="form-group">
+            <label for="txtSimulations">Number of Simulations:</label>
+            <input id="txtSimulations" type="text" class="form-control" @bind="txtSimulationsText" />
+            <input type="text" @bind="txtTestChanText" />
+
+            @if (_showRequiredError)
+            {
+                <span class="error-message">Number of simulations is required</span>
+            }
+            @if (_showFormatError)
+            {
+                <span class="error-message">Please enter a valid number</span>
+            }
+            @if (_showRangeError)
+            {
+                <span class="error-message">Simulations must be between 100 and 10,000</span>
+            }
+        </div>
+
+        <div class="form-group">
+            <button class="btn btn-primary" @onclick="btnRunSimulation_Click">Run Simulation</button>
+            <button class="btn btn-secondary" @onclick="btnClearHistory_Click">Clear History</button>
+        </div>
+    </div>
+
+    @if (_pnlResultsVisible)
+    {
+        <div class="results-panel">
+            <div class="simulation-info">
+                <p>Running @_lblSimulationCount simulations for portfolio risk scenarios...</p>
+            </div>
+
+            <table class="results-table">
+                <tr>
+                    <td>Simulations Run</td>
+                    <td>@_lblSimulationsRun</td>
+                </tr>
+                <tr>
+                    <td>95% VaR (Daily)</td>
+                    <td>@_lblVaR95</td>
+                </tr>
+                <tr>
+                    <td>99% VaR (Daily)</td>
+                    <td>@_lblVaR99</td>
+                </tr>
+                <tr>
+                    <td>Expected Return</td>
+                    <td>@_lblExpectedReturn</td>
+                </tr>
+                <tr>
+                    <td>Simulation Time</td>
+                    <td>@_lblSimulationTime</td>
+                </tr>
+            </table>
+
+            <div class="chart-placeholder">
+                <p><i>Chart visualization would be displayed here in a production application</i></p>
+            </div>
+        </div>
+    }
+
+    <div class="simulation-history">
+        <h5>Recent Simulations</h5>
+        @if (_simulationHistory != null && _simulationHistory.Count > 0)
+        {
+            <table class="history-grid" style="border-collapse: collapse;">
+                <thead class="grid-header">
+                    <tr>
+                        <th>Time</th>
+                        <th>Simulations</th>
+                        <th>95% VaR</th>
+                        <th>99% VaR</th>
+                        <th>Expected Return</th>
+                        <th>Time (ms)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (result, index) in _simulationHistory.Select((r, i) => (r, i)))
+                    {
+                        <tr class="@(index % 2 == 0 ? "grid-row" : "grid-alt-row")">
+                            <td>@result.Timestamp.ToString("HH:mm:ss")</td>
+                            <td>@result.SimulationCount</td>
+                            <td>@result.VaR95.ToString("F4")%</td>
+                            <td>@result.VaR99.ToString("F4")%</td>
+                            <td>@result.ExpectedReturn.ToString("F4")%</td>
+                            <td>@result.ExecutionTimeMs</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="error-panel">
+        @if (_lblErrorVisible)
+        {
+            <span class="error-message">@_lblError</span>
+        }
+    </div>
+</div>
+
+@code {
+    // Blazor EventCallback replacing traditional .NET event
+    [Parameter] public EventCallback<MonteCarloEventArgs> OnSimulationCompleted { get; set; }
+
+    // Bound input fields
+    private string txtSimulationsText { get; set; } = "1000";
+    private string txtTestChanText { get; set; } = string.Empty;
+
+    // Validation state
+    private bool _showRequiredError = false;
+    private bool _showFormatError = false;
+    private bool _showRangeError = false;
+
+    // Label display values
+    private string _lblSimulationCount = string.Empty;
+    private string _lblSimulationsRun = string.Empty;
+    private string _lblVaR95 = string.Empty;
+    private string _lblVaR99 = string.Empty;
+    private string _lblExpectedReturn = string.Empty;
+    private string _lblSimulationTime = string.Empty;
+
+    // Panel and error visibility
+    private bool _pnlResultsVisible = false;
+    private bool _lblErrorVisible = false;
+    private string _lblError = string.Empty;
+
+    // Replaces ViewState["SimulationHistory"] and ViewState["LastSimulationCount"]
+    private List<MonteCarloSimulationResult> _simulationHistory = new List<MonteCarloSimulationResult>();
+    private int _lastSimulationCount = 0;
+
+    // Public properties for parent components to access
+    public int LastSimulationCount => _lastSimulationCount;
+    public List<MonteCarloSimulationResult> SimulationHistory => _simulationHistory ?? new List<MonteCarloSimulationResult>();
+    public bool HasResults => _pnlResultsVisible;
+
+    protected override void OnInitialized()
+    {
+        _simulationHistory = new List<MonteCarloSimulationResult>();
+        _lastSimulationCount = 0;
+        txtSimulationsText = "1000";
+    }
+
+    private bool ValidateInputs()
+    {
+        _showRequiredError = false;
+        _showFormatError = false;
+        _showRangeError = false;
+
+        if (string.IsNullOrWhiteSpace(txtSimulationsText))
+        {
+            _showRequiredError = true;
+            return false;
+        }
+
+        if (!int.TryParse(txtSimulationsText, out int value))
+        {
+            _showFormatError = true;
+            return false;
+        }
+
+        if (value < 100 || value > 10000)
+        {
+            _showRangeError = true;
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task btnRunSimulation_Click()
+    {
+        if (!ValidateInputs())
+        {
+            return;
+        }
+
+        try
+        {
+            int simulations = int.Parse(txtSimulationsText);
+
+            _lastSimulationCount = simulations;
+
+            // Run simulation with timing
+            var stopwatch = Stopwatch.StartNew();
+            var monteCarloService = new MonteCarloService();
+            var results = monteCarloService.RunSimulation(simulations);
+            stopwatch.Stop();
+
+            // Create simulation result object
+            var simulationResult = new MonteCarloSimulationResult
+            {
+                SimulationCount = simulations,
+                VaR95 = results.VaR95,
+                VaR99 = results.VaR99,
+                ExpectedReturn = results.ExpectedReturn,
+                ExecutionTimeMs = stopwatch.ElapsedMilliseconds,
+                Timestamp = DateTime.Now
+            };
+
+            if (_simulationHistory == null)
+            {
+                _simulationHistory = new List<MonteCarloSimulationResult>();
+            }
+
+            // Add to beginning of history
+            _simulationHistory.Insert(0, simulationResult);
+
+            // Keep only last 10 simulations in history
+            if (_simulationHistory.Count > 10)
+            {
+                _simulationHistory = _simulationHistory.Take(10).ToList();
+            }
+
+            // Display results
+            DisplayResults(simulationResult);
+
+            // Raise EventCallback for parent component
+            await OnSimulationCompleted.InvokeAsync(new MonteCarloEventArgs(simulationResult));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "An error occurred during Monte Carlo simulation.");
+            ShowError($"An error occurred during simulation: {ex.Message}");
+        }
+    }
+
+    private void btnClearHistory_Click()
+    {
+        _simulationHistory = new List<MonteCarloSimulationResult>();
+    }
+
+    private void DisplayResults(MonteCarloSimulationResult result)
+    {
+        _lblSimulationCount = result.SimulationCount.ToString();
+        _lblSimulationsRun = result.SimulationCount.ToString();
+        _lblVaR95 = string.Format("{0:F4}%", result.VaR95 * 100);
+        _lblVaR99 = string.Format("{0:F4}%", result.VaR99 * 100);
+        _lblExpectedReturn = string.Format("{0:F4}%", result.ExpectedReturn * 100);
+        _lblSimulationTime = $"{result.ExecutionTimeMs} ms";
+
+        _pnlResultsVisible = true;
+        _lblErrorVisible = false;
+    }
+
+    private void ShowError(string message)
+    {
+        _lblError = message;
+        _lblErrorVisible = true;
+        _pnlResultsVisible = false;
+    }
+
+    private string SerializeHistory(List<MonteCarloSimulationResult> history)
+    {
+        var items = new List<string>();
+        foreach (var result in history)
+        {
+            items.Add($"{result.Timestamp:yyyy-MM-dd HH:mm:ss}|{result.SimulationCount}|{result.VaR95}|{result.VaR99}|{result.ExpectedReturn}|{result.ExecutionTimeMs}");
+        }
+        return string.Join("||", items);
+    }
+
+    // Event arguments class - defined in original .cs file
+    public class MonteCarloEventArgs : EventArgs
+    {
+        public MonteCarloSimulationResult Result { get; }
+
+        public MonteCarloEventArgs(MonteCarloSimulationResult result)
+        {
+            Result = result;
+        }
+    }
+
+    // Result class for simulations - defined in original .cs file
+    [Serializable]
+    public class MonteCarloSimulationResult
+    {
+        public int SimulationCount { get; set; }
+        public decimal VaR95 { get; set; }
+        public decimal VaR99 { get; set; }
+        public decimal ExpectedReturn { get; set; }
+        public long ExecutionTimeMs { get; set; }
+        public DateTime Timestamp { get; set; }
+    }
+}

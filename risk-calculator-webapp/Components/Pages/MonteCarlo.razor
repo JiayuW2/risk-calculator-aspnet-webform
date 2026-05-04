@@ -1,0 +1,153 @@
+@namespace risk.calculator.webapp.Components.Pages.MonteCarlo
+
+@page "/MonteCarlo"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Logging
+@using System.Collections.Generic
+@using System.Linq
+@using risk.calculator.webapp.Components
+@using risk.calculator.webapp.Components.Controls
+
+
+
+
+
+
+
+
+@using risk.calculator.webapp
+@using risk.calculator.webapp.Components.Pages
+
+
+
+
+
+
+
+
+
+
+
+@inject IHttpContextAccessor HttpContextAccessor
+@inject ILogger<MonteCarlo> Logger
+
+<PageTitle>Monte Carlo Simulation - Risk Calculator</PageTitle>
+
+<link href="Content/Site.css" rel="stylesheet" type="text/css" />
+
+<div class="container">
+    <header>
+        <h2>Monte Carlo Risk Simulation Dashboard</h2>
+    </header>
+
+    <NavigationControl />
+
+    <div class="content">
+        <MonteCarloControl OnSimulationCompleted="MonteCarloControl_SimulationCompleted" />
+
+        <div class="simulation-statistics">
+            <h4>Simulation Statistics</h4>
+            <table class="stats-table">
+                <tr>
+                    <td>Total Simulations This Session:</td>
+                    <td>@lblTotalSimulations</td>
+                </tr>
+                <tr>
+                    <td>Last Simulation Time:</td>
+                    <td>@lblLastSimulationTime</td>
+                </tr>
+                <tr>
+                    <td>Average Simulation Time:</td>
+                    <td>@lblAverageSimulationTime</td>
+                </tr>
+                <tr>
+                    <td>Fastest Simulation:</td>
+                    <td>@lblFastestSimulation</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <NavLink href="/Default" class="nav-link">
+            ← Back to Main
+        </NavLink>
+    </nav>
+</div>
+
+@code {
+    private string lblTotalSimulations = "0";
+    private string lblLastSimulationTime = "No simulations yet";
+    private string lblAverageSimulationTime = "N/A";
+    private string lblFastestSimulation = "N/A";
+
+    private List<long> simulationTimes = new List<long>();
+
+    private ISession? Session => HttpContextAccessor.HttpContext?.Session;
+
+    protected override void OnInitialized()
+    {
+        if (Session != null)
+        {
+            if (Session.GetString("TotalSimulations") == null)
+            {
+                Session.SetInt32("TotalSimulations", 0);
+            }
+        }
+
+        UpdateStatistics();
+    }
+
+    private void MonteCarloControl_SimulationCompleted()
+    {
+        if (Session != null)
+        {
+            int totalSimulations = Session.GetInt32("TotalSimulations") ?? 0;
+            Session.SetInt32("TotalSimulations", totalSimulations + 1);
+            Session.SetString("LastSimulationTime", DateTime.Now.ToString("o"));
+        }
+
+        UpdateStatistics();
+    }
+
+    public class SimulationResult
+    {
+        public long ExecutionTimeMs { get; set; }
+    }
+
+    public class MonteCarloEventArgs : EventArgs
+    {
+        public SimulationResult Result { get; set; } = new SimulationResult();
+    }
+
+    private void UpdateStatistics()
+    {
+        int totalSimulations = Session?.GetInt32("TotalSimulations") ?? 0;
+        lblTotalSimulations = totalSimulations.ToString();
+
+        string? lastSimTimeStr = Session?.GetString("LastSimulationTime");
+        if (!string.IsNullOrEmpty(lastSimTimeStr) && DateTime.TryParse(lastSimTimeStr, out DateTime lastSimTime))
+        {
+            lblLastSimulationTime = lastSimTime.ToString("yyyy-MM-dd HH:mm:ss");
+        }
+        else
+        {
+            lblLastSimulationTime = "No simulations yet";
+        }
+
+        if (simulationTimes != null && simulationTimes.Count > 0)
+        {
+            double averageTime = simulationTimes.Average();
+            long fastestTime = simulationTimes.Min();
+
+            lblAverageSimulationTime = $"{averageTime:F0} ms";
+            lblFastestSimulation = $"{fastestTime} ms";
+        }
+        else
+        {
+            lblAverageSimulationTime = "N/A";
+            lblFastestSimulation = "N/A";
+        }
+    }
+}
