@@ -1,0 +1,114 @@
+@page "/MonteCarlo"
+@rendermode InteractiveServer
+@using risk_calculator_webapp.Models
+
+<PageTitle>Monte Carlo Simulation - Risk Calculator</PageTitle>
+
+<div class="container">
+    <header>
+        <h2>Monte Carlo Risk Simulation Dashboard</h2>
+    </header>
+
+    <NavigationControl />
+
+    <div class="content">
+        <MonteCarloControl SimulationCompleted="MonteCarloControl_SimulationCompleted" />
+
+        <div class="simulation-statistics">
+            <h4>Simulation Statistics</h4>
+            <table class="stats-table">
+                <tr>
+                    <td>Total Simulations This Session:</td>
+                    <td><span>@lblTotalSimulations</span></td>
+                </tr>
+                <tr>
+                    <td>Last Simulation Time:</td>
+                    <td><span>@lblLastSimulationTime</span></td>
+                </tr>
+                <tr>
+                    <td>Average Simulation Time:</td>
+                    <td><span>@lblAverageSimulationTime</span></td>
+                </tr>
+                <tr>
+                    <td>Fastest Simulation:</td>
+                    <td><span>@lblFastestSimulation</span></td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <NavLink href="/" class="nav-link">
+            ← Back to Main
+        </NavLink>
+    </nav>
+</div>
+
+@code {
+    // Component-level fields replacing ViewState and Session
+    private int totalSimulations;
+    private DateTime? lastSimulationTime;
+    private List<long> simulationTimes = new();
+    private List<MonteCarloSimulationResult> simulationHistory = new();
+
+    // Display fields
+    private string lblTotalSimulations = string.Empty;
+    private string lblLastSimulationTime = string.Empty;
+    private string lblAverageSimulationTime = string.Empty;
+    private string lblFastestSimulation = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        UpdateStatistics();
+    }
+
+    private void MonteCarloControl_SimulationCompleted(MonteCarloSimulationResult result)
+    {
+        // Update simulation statistics
+        totalSimulations++;
+        lastSimulationTime = DateTime.Now;
+
+        // Update simulation history
+        simulationHistory.Insert(0, result);
+
+        // Keep only last 20 simulations in history
+        if (simulationHistory.Count > 20)
+        {
+            simulationHistory = simulationHistory.Take(20).ToList();
+        }
+
+        // Track simulation execution times
+        simulationTimes.Add(result.ExecutionTimeMs);
+
+        // Update statistics display
+        UpdateStatistics();
+    }
+
+    private void UpdateStatistics()
+    {
+        lblTotalSimulations = totalSimulations.ToString();
+
+        if (lastSimulationTime.HasValue)
+        {
+            lblLastSimulationTime = lastSimulationTime.Value.ToString("yyyy-MM-dd HH:mm:ss");
+        }
+        else
+        {
+            lblLastSimulationTime = "No simulations yet";
+        }
+
+        if (simulationTimes.Count > 0)
+        {
+            double averageTime = simulationTimes.Average();
+            long fastestTime = simulationTimes.Min();
+
+            lblAverageSimulationTime = $"{averageTime:F0} ms";
+            lblFastestSimulation = $"{fastestTime} ms";
+        }
+        else
+        {
+            lblAverageSimulationTime = "N/A";
+            lblFastestSimulation = "N/A";
+        }
+    }
+}

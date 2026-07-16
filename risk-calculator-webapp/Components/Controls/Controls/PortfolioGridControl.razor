@@ -1,0 +1,162 @@
+@using risk_calculator_webapp.Models
+
+<div class="portfolio-grid-control">
+    <div class="portfolio-header">
+        <h3>Current Portfolio Holdings</h3>
+        <button class="btn btn-primary" @onclick="OnRefreshClick">Refresh Data</button>
+    </div>
+
+    @if (portfolioRows is not null && portfolioRows.Count > 0)
+    {
+        <table class="portfolio-grid">
+            <thead>
+                <tr class="grid-header">
+                    <th>Symbol</th>
+                    <th>Value ($)</th>
+                    <th>Daily VaR</th>
+                    <th>Risk %</th>
+                    <th>Risk Level</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (int i = 0; i < portfolioRows.Count; i++)
+                {
+                    var row = portfolioRows[i];
+                    var rowClass = i % 2 == 0 ? "grid-row" : "grid-alt-row";
+                    <tr class="@rowClass">
+                        <td>@row.Symbol</td>
+                        <td>@row.Value.ToString("N2")</td>
+                        <td>@row.DailyVaR.ToString("N2")</td>
+                        <td>@row.RiskPercentage.ToString("F2")%</td>
+                        <td>
+                            <span class="@($"risk-level {row.RiskLevel.ToLower()}")">@row.RiskLevel</span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <div class="portfolio-summary">
+        <h4>Portfolio Summary</h4>
+        <table class="summary-table">
+            <tr>
+                <td>Total Portfolio Value:</td>
+                <td><span class="summary-value">@totalValueDisplay</span></td>
+            </tr>
+            <tr>
+                <td>Total Daily VaR:</td>
+                <td><span class="summary-value">@totalVaRDisplay</span></td>
+            </tr>
+            <tr>
+                <td>Portfolio Risk Ratio:</td>
+                <td><span class="summary-value">@riskRatioDisplay</span></td>
+            </tr>
+            <tr>
+                <td>Last Updated:</td>
+                <td><span class="summary-value">@lastUpdatedDisplay</span></td>
+            </tr>
+        </table>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// Event raised when portfolio data is loaded, passing summary info to the parent.
+    /// </summary>
+    [Parameter] public EventCallback<PortfolioDataEventArgs> PortfolioDataLoaded { get; set; }
+
+    // Component-level fields replacing HiddenFields and ViewState
+    private List<PortfolioRowModel> portfolioRows = new();
+    private Dictionary<string, decimal> portfolioData = new();
+    private DateTime lastCalculationTime = DateTime.MinValue;
+
+    // Display fields replacing asp:Label controls
+    private string totalValueDisplay = string.Empty;
+    private string totalVaRDisplay = string.Empty;
+    private string riskRatioDisplay = string.Empty;
+    private string lastUpdatedDisplay = string.Empty;
+
+    // Public read-only properties for parent components to access if needed
+    public Dictionary<string, decimal> PortfolioData => portfolioData;
+    public DateTime LastCalculationTime => lastCalculationTime;
+    public decimal TotalValue => portfolioData.Values.Sum();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPortfolioData();
+    }
+
+    private async Task OnRefreshClick()
+    {
+        await LoadPortfolioData();
+    }
+
+    private async Task LoadPortfolioData()
+    {
+        try
+        {
+            var riskCalculator = new RiskCalculator();
+            var data = riskCalculator.GetPortfolioData();
+
+            portfolioData = data;
+            lastCalculationTime = DateTime.Now;
+
+            portfolioRows = new List<PortfolioRowModel>();
+            decimal totalValue = 0;
+            decimal totalVaR = 0;
+
+            foreach (var item in data)
+            {
+                decimal varValue = riskCalculator.CalculateVaR(item.Key, item.Value);
+                decimal riskPct = (varValue / item.Value) * 100;
+                string riskLevel = riskCalculator.GetRiskLevel(varValue / item.Value);
+
+                portfolioRows.Add(new PortfolioRowModel
+                {
+                    Symbol = item.Key,
+                    Value = item.Value,
+                    DailyVaR = varValue,
+                    RiskPercentage = riskPct,
+                    RiskLevel = riskLevel
+                });
+
+                totalValue += item.Value;
+                totalVaR += varValue;
+            }
+
+            // Update summary display fields
+            decimal totalRiskPct = totalValue > 0 ? (totalVaR / totalValue) * 100 : 0;
+            totalValueDisplay = $"${totalValue:N2}";
+            totalVaRDisplay = $"${totalVaR:N2}";
+            riskRatioDisplay = $"{totalRiskPct:F2}%";
+            lastUpdatedDisplay = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
+            // Raise event for parent component
+            var eventArgs = new PortfolioDataEventArgs
+            {
+                TotalValue = totalValue,
+                TotalVaR = totalVaR,
+                RiskRatio = totalRiskPct,
+                Holdings = data,
+                LastUpdated = DateTime.Now
+            };
+
+            await PortfolioDataLoaded.InvokeAsync(eventArgs);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error loading portfolio data: {ex.Message}");
+        }
+    }
+
+    // Row model for the portfolio grid
+    private class PortfolioRowModel
+    {
+        public string Symbol { get; set; } = string.Empty;
+        public decimal Value { get; set; }
+        public decimal DailyVaR { get; set; }
+        public decimal RiskPercentage { get; set; }
+        public string RiskLevel { get; set; } = string.Empty;
+    }
+}

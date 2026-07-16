@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+
+@* This mobile-specific layout is obsolete with modern responsive CSS.
+   Use MainLayout.razor with responsive Bootstrap classes instead.
+   Kept as a minimal passthrough for completeness during migration. *@
+
+<div class="container">
+    <section class="content-wrapper main-content">
+        @Body
+    </section>
+</div>
+
+<!-- [PORT-TODO: Site.Mobile.Master is obsolete — merge any mobile-specific
+     chrome into MainLayout.razor using responsive CSS (Bootstrap breakpoints).
+     The ViewSwitcher control has no modern equivalent and is removed.
+     Secondary placeholders HeadContent and FeaturedContent are not mapped here;
+     pages needing custom head content should use <HeadContent>...</HeadContent>.] -->

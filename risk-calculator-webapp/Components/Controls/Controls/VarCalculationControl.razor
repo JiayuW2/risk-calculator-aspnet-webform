@@ -1,0 +1,206 @@
+@using System.ComponentModel.DataAnnotations
+@using risk_calculator_webapp.Models
+
+<div class="var-calculation-control">
+    @if (showForm)
+    {
+        <div class="form-panel">
+            <EditForm Model="formModel" OnValidSubmit="HandleCalculate">
+                <DataAnnotationsValidator />
+
+                <div class="form-group">
+                    <label for="txtSymbol">Stock Symbol:</label>
+                    <InputText id="txtSymbol" @bind-Value="formModel.Symbol" class="form-control" />
+                    <ValidationMessage For="() => formModel.Symbol" />
+                </div>
+
+                <div class="form-group">
+                    <label for="txtAmount">Amount ($):</label>
+                    <InputNumber id="txtAmount" @bind-Value="formModel.Amount" class="form-control" />
+                    <ValidationMessage For="() => formModel.Amount" />
+                </div>
+
+                <div class="form-group">
+                    <button type="submit" class="btn btn-primary">Calculate Risk</button>
+                    <button type="button" class="btn btn-secondary" @onclick="HandleReset">Reset</button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (showResults && currentResult != null)
+    {
+        <div class="results-panel">
+            <h3>Risk Analysis for @currentResult.Symbol</h3>
+
+            <table class="results-table">
+                <tr>
+                    <td>Investment Amount</td>
+                    <td>@($"${currentResult.Amount:N2}")</td>
+                </tr>
+                <tr>
+                    <td>Daily VaR (95%)</td>
+                    <td>@($"${currentResult.VaR:N2}")</td>
+                </tr>
+                <tr>
+                    <td>Credit Risk Score</td>
+                    <td>@($"{currentResult.CreditRisk:F1}/10")</td>
+                </tr>
+                <tr>
+                    <td>Risk Level</td>
+                    <td><span class="risk-level @currentResult.RiskLevel.ToLower()">@currentResult.RiskLevel</span></td>
+                </tr>
+            </table>
+
+            <div class="form-group">
+                <button type="button" class="btn btn-secondary" @onclick="HandleNewCalculation">New Calculation</button>
+            </div>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-panel">
+            <span class="error-message">@errorMessage</span>
+        </div>
+    }
+</div>
+
+@code {
+    // Parameters for parent component communication
+    [Parameter] public string Symbol { get; set; } = "";
+    [Parameter] public decimal Amount { get; set; }
+    [Parameter] public EventCallback<VaRCalculationResult> VaRCalculated { get; set; }
+    [Parameter] public EventCallback CalculationReset { get; set; }
+
+    // Injected services
+    [Inject] private RiskCalculator RiskCalculatorService { get; set; } = default!;
+    [Inject] private RiskAlertService AlertService { get; set; } = default!;
+
+    // Component-level state (replaces HiddenFields and ViewState)
+    private bool showForm = true;
+    private bool showResults = false;
+    private string errorMessage = string.Empty;
+    private VaRCalculationResult? currentResult;
+    private int calculationCount = 0;
+    private List<VaRCalculationResult> calculationHistory = new();
+
+    // Form model for validation
+    private VarCalculationFormModel formModel = new();
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(Symbol))
+        {
+            formModel.Symbol = Symbol;
+        }
+        if (Amount > 0)
+        {
+            formModel.Amount = Amount;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        if (string.IsNullOrEmpty(formModel.Symbol))
+        {
+            formModel.Symbol = "AAPL";
+        }
+        if (formModel.Amount == 0)
+        {
+            formModel.Amount = 100000m;
+        }
+    }
+
+    private async Task HandleCalculate()
+    {
+        try
+        {
+            errorMessage = string.Empty;
+            string symbol = formModel.Symbol.Trim().ToUpper();
+            decimal amount = formModel.Amount;
+
+            // Calculate VaR using injected service
+            decimal var = RiskCalculatorService.CalculateVaR(symbol, amount);
+            decimal creditRisk = RiskCalculatorService.CalculateCreditRisk(symbol);
+            string riskLevel = RiskCalculatorService.GetRiskLevel(var / amount);
+
+            // Create result object
+            var result = new VaRCalculationResult
+            {
+                Symbol = symbol,
+                Amount = amount,
+                VaR = var,
+                CreditRisk = creditRisk,
+                RiskLevel = riskLevel,
+                CalculatedAt = DateTime.Now
+            };
+
+            // Update component state
+            calculationHistory.Add(result);
+            calculationCount++;
+            currentResult = result;
+
+            // Show results
+            showForm = false;
+            showResults = true;
+
+            // Raise event for parent component
+            await VaRCalculated.InvokeAsync(result);
+
+            // Check for high risk and add alert
+            if (var / amount > 0.05m)
+            {
+                AlertService.AddAlert($"HIGH RISK: {symbol} VaR exceeds 5% threshold at {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError($"An error occurred during calculation: {ex.Message}");
+        }
+    }
+
+    private async Task HandleReset()
+    {
+        ResetForm();
+        await CalculationReset.InvokeAsync();
+    }
+
+    private void HandleNewCalculation()
+    {
+        ResetForm();
+    }
+
+    private void ResetForm()
+    {
+        showForm = true;
+        showResults = false;
+        errorMessage = string.Empty;
+        currentResult = null;
+
+        formModel.Symbol = !string.IsNullOrEmpty(Symbol) ? Symbol : "AAPL";
+        formModel.Amount = Amount > 0 ? Amount : 100000m;
+    }
+
+    private void ShowError(string message)
+    {
+        errorMessage = message;
+        showForm = true;
+        showResults = false;
+    }
+
+    // Read-only properties for parent components
+    public int CalculationCount => calculationCount;
+    public List<VaRCalculationResult> CalculationHistory => calculationHistory;
+
+    // Form model with DataAnnotations validation
+    private class VarCalculationFormModel
+    {
+        [Required(ErrorMessage = "Stock symbol is required")]
+        public string Symbol { get; set; } = "";
+
+        [Required(ErrorMessage = "Amount is required")]
+        [Range(0.01, 999999999.99, ErrorMessage = "Amount must be between $0.01 and $999,999,999.99")]
+        public decimal Amount { get; set; }
+    }
+}

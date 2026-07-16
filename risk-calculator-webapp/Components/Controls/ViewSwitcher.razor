@@ -1,0 +1,36 @@
+@* ViewSwitcher — formerly used to toggle between Mobile and Desktop views.
+   Modern responsive CSS makes this concept obsolete; this component is retained
+   as a no-op placeholder for layout compatibility. Remove it once the layout
+   is confirmed to be fully responsive. *@
+
+<!-- [PORT-TODO: The mobile/desktop view switcher relied on ASP.NET FriendlyUrls and a separate Site.Mobile.Master. With responsive CSS this is no longer needed. Remove this component and its usage from the layout once confirmed.] -->
+
+@if (Visible)
+{
+    <div id="viewSwitcher">
+        @CurrentView view | <a href="@SwitchUrl" data-ajax="false">Switch to @AlternateView</a>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Controls whether the view switcher is rendered. Default is false because
+    /// modern responsive layouts do not need a mobile/desktop toggle.
+    /// </summary>
+    [Parameter] public bool Visible { get; set; } = false;
+
+    /// <summary>
+    /// Label for the current view (e.g. "Desktop" or "Mobile").
+    /// </summary>
+    [Parameter] public string CurrentView { get; set; } = "Desktop";
+
+    /// <summary>
+    /// Label for the alternate view.
+    /// </summary>
+    [Parameter] public string AlternateView { get; set; } = "Mobile";
+
+    /// <summary>
+    /// URL to switch to the alternate view. In modern apps this is unused.
+    /// </summary>
+    [Parameter] public string SwitchUrl { get; set; } = "#";
+}

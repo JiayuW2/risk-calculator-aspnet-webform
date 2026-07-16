@@ -1,0 +1,108 @@
+@page "/CalculateVar"
+@rendermode InteractiveServer
+@implements IDisposable
+@using risk_calculator_webapp.Models
+
+<PageTitle>VaR Calculation - Risk Calculator</PageTitle>
+
+<div class="container">
+    <header>
+        <h2>Value at Risk (VaR) Calculator</h2>
+    </header>
+
+    <NavigationControl />
+
+    <div class="content">
+        <VarCalculationControl VaRCalculated="VarCalcControl_VaRCalculated"
+                               CalculationReset="VarCalcControl_CalculationReset" />
+
+        <div class="calculation-stats">
+            <h4>Calculation Statistics</h4>
+            <table class="stats-table">
+                <tr>
+                    <td>Total Calculations This Session:</td>
+                    <td>@totalCalculations</td>
+                </tr>
+                <tr>
+                    <td>Last Calculation Time:</td>
+                    <td>@lastCalculationTimeDisplay</td>
+                </tr>
+                <tr>
+                    <td>Session Duration:</td>
+                    <td>@sessionDurationDisplay</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <NavLink href="/" class="nav-link">
+            ← Back to Main
+        </NavLink>
+    </nav>
+</div>
+
+@code {
+    // Component-level state (replaces Session state)
+    private int totalCalculations = 0;
+    private DateTime? lastCalculationTime;
+    private DateTime sessionStartTime;
+
+    private string lastCalculationTimeDisplay = "No calculations yet";
+    private string sessionDurationDisplay = "00:00:00";
+
+    private System.Threading.Timer? _timer;
+
+    protected override void OnInitialized()
+    {
+        sessionStartTime = DateTime.Now;
+        UpdateStatistics();
+
+        // Timer to update session duration display periodically
+        _timer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(() =>
+            {
+                UpdateSessionDuration();
+                StateHasChanged();
+            });
+        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private void VarCalcControl_VaRCalculated(VaRCalculationResult result)
+    {
+        totalCalculations++;
+        lastCalculationTime = DateTime.Now;
+        UpdateStatistics();
+    }
+
+    private void VarCalcControl_CalculationReset()
+    {
+        UpdateStatistics();
+    }
+
+    private void UpdateStatistics()
+    {
+        if (lastCalculationTime.HasValue)
+        {
+            lastCalculationTimeDisplay = lastCalculationTime.Value.ToString("yyyy-MM-dd HH:mm:ss");
+        }
+        else
+        {
+            lastCalculationTimeDisplay = "No calculations yet";
+        }
+
+        UpdateSessionDuration();
+    }
+
+    private void UpdateSessionDuration()
+    {
+        TimeSpan duration = DateTime.Now - sessionStartTime;
+        sessionDurationDisplay = $"{duration.Hours:D2}:{duration.Minutes:D2}:{duration.Seconds:D2}";
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+    }
+}

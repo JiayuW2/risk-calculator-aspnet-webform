@@ -1,0 +1,58 @@
+@page "/"
+@page "/Default"
+@rendermode InteractiveServer
+
+<PageTitle>Risk Calculator - Financial Risk Management System</PageTitle>
+
+<div class="container">
+    <header>
+        <h1>Financial Risk Management System v2.1</h1>
+        <h3>ASP.NET Blazor Application - Enhanced with Blazor Components!</h3>
+    </header>
+
+    <NavigationControl />
+
+    <div class="welcome-message">
+        <h4>Welcome to the Risk Calculator</h4>
+        <p>This application provides comprehensive financial risk analysis tools including VaR calculations, portfolio analysis, Monte Carlo simulations, and risk alert management.</p>
+
+        <div class="feature-highlights">
+            <h5>Key Features:</h5>
+            <ul>
+                <li><strong>Value at Risk (VaR) Calculations</strong> - Calculate risk metrics for individual securities</li>
+                <li><strong>Portfolio Analysis</strong> - View comprehensive portfolio risk metrics</li>
+                <li><strong>Monte Carlo Simulations</strong> - Run statistical risk simulations</li>
+                <li><strong>Risk Alerts</strong> - Monitor and manage risk alerts</li>
+                <li><strong>State Management</strong> - Component state for data persistence</li>
+            </ul>
+        </div>
+    </div>
+
+    <footer>
+        <p><i>Current Time: <span>@currentTime</span></i></p>
+        <p><i>Session ID: <span>@sessionId</span></i></p>
+    </footer>
+</div>
+
+@code {
+    [Inject] private IHttpContextAccessor HttpContextAccessor { get; set; } = default!;
+
+    private string currentTime = string.Empty;
+    private string sessionId = string.Empty;
+
+    // Replaced ViewState with component fields
+    private int pageVisits = 0;
+    private DateTime firstVisitTime;
+
+    protected override void OnInitialized()
+    {
+        currentTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        sessionId = HttpContextAccessor.HttpContext?.Session?.Id ?? "N/A";
+
+        pageVisits = 1;
+        firstVisitTime = DateTime.Now;
+
+        // Session default values are now handled via DI services or component defaults
+        // // [PORT-TODO: wire session/state service for DefaultSymbol, DefaultAmount, DefaultSimulationCount if needed across pages]
+    }
+}
