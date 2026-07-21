@@ -1,0 +1,193 @@
+@using System.ComponentModel.DataAnnotations
+@using System.Diagnostics
+@using risk_calculator_webapp.Models
+@inject MonteCarloService MonteCarloService
+
+<div class="monte-carlo-control">
+    <div class="simulation-controls">
+        <h4>Monte Carlo Risk Simulation</h4>
+
+        <EditForm Model="@_model" OnValidSubmit="RunSimulation">
+            <DataAnnotationsValidator />
+
+            <div class="form-group">
+                <label for="txtSimulations">Number of Simulations:</label>
+                <InputNumber id="txtSimulations" @bind-Value="_model.NumberOfSimulations" class="form-control" />
+                <ValidationMessage For="@(() => _model.NumberOfSimulations)" />
+            </div>
+
+            <div class="form-group">
+                <button type="submit" class="btn btn-primary">Run Simulation</button>
+                <button type="button" class="btn btn-secondary" @onclick="ClearHistory">Clear History</button>
+            </div>
+        </EditForm>
+    </div>
+
+    @if (_showResults && _latestResult is not null)
+    {
+        <div class="results-panel">
+            <div class="simulation-info">
+                <p>Running @_latestResult.SimulationCount simulations for portfolio risk scenarios...</p>
+            </div>
+
+            <table class="results-table">
+                <tr>
+                    <td>Simulations Run</td>
+                    <td>@_latestResult.SimulationCount</td>
+                </tr>
+                <tr>
+                    <td>95% VaR (Daily)</td>
+                    <td>@($"{_latestResult.VaR95 * 100:F4}%")</td>
+                </tr>
+                <tr>
+                    <td>99% VaR (Daily)</td>
+                    <td>@($"{_latestResult.VaR99 * 100:F4}%")</td>
+                </tr>
+                <tr>
+                    <td>Expected Return</td>
+                    <td>@($"{_latestResult.ExpectedReturn * 100:F4}%")</td>
+                </tr>
+                <tr>
+                    <td>Simulation Time</td>
+                    <td>@_latestResult.ExecutionTimeMs ms</td>
+                </tr>
+            </table>
+
+            <div class="chart-placeholder">
+                <p><i>Chart visualization would be displayed here in a production application</i></p>
+            </div>
+        </div>
+    }
+
+    <div class="simulation-history">
+        <h5>Recent Simulations</h5>
+        @if (_simulationHistory.Count > 0)
+        {
+            <table class="history-grid">
+                <thead>
+                    <tr class="grid-header">
+                        <th>Time</th>
+                        <th>Simulations</th>
+                        <th>95% VaR</th>
+                        <th>99% VaR</th>
+                        <th>Expected Return</th>
+                        <th>Time (ms)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _simulationHistory)
+                    {
+                        <tr class="@((_simulationHistory.IndexOf(item) % 2 == 0) ? "grid-row" : "grid-alt-row")">
+                            <td>@item.Timestamp.ToString("HH:mm:ss")</td>
+                            <td>@item.SimulationCount</td>
+                            <td>@($"{item.VaR95:F4}%")</td>
+                            <td>@($"{item.VaR99:F4}%")</td>
+                            <td>@($"{item.ExpectedReturn:F4}%")</td>
+                            <td>@item.ExecutionTimeMs</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="error-panel">
+            <span class="error-message">@_errorMessage</span>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Raised when a simulation completes successfully. Parent components can subscribe to this event.
+    /// </summary>
+    [Parameter]
+    public EventCallback<MonteCarloSimulationResult> SimulationCompleted { get; set; }
+
+    /// <summary>
+    /// The last simulation count run by this component.
+    /// </summary>
+    [Parameter]
+    public int LastSimulationCount { get; set; }
+
+    [Parameter]
+    public EventCallback<int> LastSimulationCountChanged { get; set; }
+
+    // Private fields replacing ViewState
+    private List<MonteCarloSimulationResult> _simulationHistory = new();
+    private MonteCarloSimulationResult? _latestResult;
+    private bool _showResults;
+    private string? _errorMessage;
+    private SimulationInputModel _model = new();
+
+    public List<MonteCarloSimulationResult> SimulationHistory => _simulationHistory;
+
+    public bool HasResults => _showResults;
+
+    protected override void OnInitialized()
+    {
+        _model.NumberOfSimulations = 1000;
+    }
+
+    private async Task RunSimulation()
+    {
+        try
+        {
+            _errorMessage = null;
+            int simulations = _model.NumberOfSimulations;
+
+            var stopwatch = Stopwatch.StartNew();
+            var results = MonteCarloService.RunSimulation(simulations);
+            stopwatch.Stop();
+
+            var simulationResult = new MonteCarloSimulationResult
+            {
+                SimulationCount = simulations,
+                VaR95 = results.VaR95,
+                VaR99 = results.VaR99,
+                ExpectedReturn = results.ExpectedReturn,
+                ExecutionTimeMs = stopwatch.ElapsedMilliseconds,
+                Timestamp = DateTime.Now
+            };
+
+            _simulationHistory.Insert(0, simulationResult);
+
+            // Keep only last 10 simulations in history
+            if (_simulationHistory.Count > 10)
+            {
+                _simulationHistory = _simulationHistory.Take(10).ToList();
+            }
+
+            _latestResult = simulationResult;
+            _showResults = true;
+
+            LastSimulationCount = simulations;
+            await LastSimulationCountChanged.InvokeAsync(simulations);
+
+            // Raise event for parent component
+            await SimulationCompleted.InvokeAsync(simulationResult);
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"An error occurred during simulation: {ex.Message}";
+            _showResults = false;
+        }
+    }
+
+    private void ClearHistory()
+    {
+        _simulationHistory.Clear();
+        _latestResult = null;
+        _showResults = false;
+    }
+
+    // Model class for EditForm with DataAnnotations validation
+    private class SimulationInputModel
+    {
+        [Required(ErrorMessage = "Number of simulations is required")]
+        [Range(100, 10000, ErrorMessage = "Simulations must be between 100 and 10,000")]
+        public int NumberOfSimulations { get; set; }
+    }
+}

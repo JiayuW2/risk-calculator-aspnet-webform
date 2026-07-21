@@ -1,0 +1,105 @@
+@page "/RiskAlerts"
+@rendermode InteractiveServer
+@inject RiskAlertService AlertService
+@inject IJSRuntime JS
+
+<PageTitle>Risk Alerts - Risk Calculator</PageTitle>
+
+<div class="container">
+    <header>
+        <h2>Risk Alert System</h2>
+    </header>
+
+    <div class="content">
+        <div class="alerts-controls">
+            <button class="btn btn-danger" @onclick="ClearAlerts">Clear All Alerts</button>
+        </div>
+
+        @if (alerts.Count == 0)
+        {
+            <div class="no-alerts-panel">
+                <div class="alert alert-info">
+                    <strong>No Risk Alerts</strong>
+                    <p>No risk alerts at this time. The system will automatically generate alerts when risk thresholds are exceeded.</p>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="alerts-list-panel">
+                <h3>Active Risk Alerts</h3>
+                @foreach (var alert in alertItems)
+                {
+                    <div class="alert alert-warning alert-item">
+                        <span class="alert-time">@alert.Time</span>
+                        <span class="alert-message">@alert.Message</span>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="alert-stats">
+            <p><strong>Total Alerts:</strong> @alertCount</p>
+            <p><strong>Last Updated:</strong> @lastUpdated</p>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <NavLink href="/" class="nav-link">
+            ← Back to Main
+        </NavLink>
+    </nav>
+</div>
+
+@code {
+    private List<string> alerts = new();
+    private List<AlertItem> alertItems = new();
+    private int alertCount;
+    private string lastUpdated = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        LoadAlerts();
+    }
+
+    private void LoadAlerts()
+    {
+        alerts = AlertService.GetAlerts();
+
+        if (alerts.Count > 0)
+        {
+            alertItems = new List<AlertItem>();
+            foreach (var alert in alerts)
+            {
+                alertItems.Add(new AlertItem
+                {
+                    Message = alert,
+                    Time = DateTime.Now.ToString("HH:mm:ss")
+                });
+            }
+        }
+        else
+        {
+            alertItems = new List<AlertItem>();
+        }
+
+        alertCount = alerts.Count;
+        lastUpdated = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+    }
+
+    private async Task ClearAlerts()
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", "Are you sure you want to clear all alerts?");
+        if (confirmed)
+        {
+            AlertService.ClearAlerts();
+            LoadAlerts();
+        }
+    }
+
+    private class AlertItem
+    {
+        public string Message { get; set; } = string.Empty;
+        public string Time { get; set; } = string.Empty;
+    }
+}

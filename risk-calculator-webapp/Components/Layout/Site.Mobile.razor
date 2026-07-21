@@ -1,0 +1,13 @@
+@inherits LayoutComponentBase
+
+<div class="container">
+    <h1>Mobile Master Page</h1>
+    <!-- [PORT-TODO: secondary placeholder FeaturedContent — consuming pages that need a featured section
+         should pass content via a RenderFragment parameter or use a shared component.] -->
+    <section class="content-wrapper main-content clear-fix">
+        @Body
+    </section>
+    <!-- [PORT-TODO: ViewSwitcher control (friendlyUrls:ViewSwitcher) removed — Bootstrap responsive grid
+         in MainLayout.razor makes a separate mobile layout unnecessary. Consider consolidating pages
+         to use MainLayout.razor instead of this layout.] -->
+</div>

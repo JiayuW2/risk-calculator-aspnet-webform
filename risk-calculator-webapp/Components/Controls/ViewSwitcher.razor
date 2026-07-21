@@ -1,0 +1,26 @@
+@inject NavigationManager Navigation
+
+<div id="viewSwitcher">
+    @CurrentView view | <a href="@SwitchUrl" @onclick="SwitchView" @onclick:preventDefault="true">Switch to @AlternateView</a>
+</div>
+
+@code {
+    [Parameter] public string CurrentView { get; set; } = "Desktop";
+    [Parameter] public string AlternateView { get; set; } = "Mobile";
+    [Parameter] public string SwitchUrl { get; set; } = "#";
+    [Parameter] public EventCallback<string> ViewChanged { get; set; }
+
+    // [PORT-TODO: The original ViewSwitcher relied on ASP.NET FriendlyUrls and WebFormsFriendlyUrlResolver
+    // to detect mobile vs desktop and generate a switch URL. In Blazor with Bootstrap 5, responsive design
+    // is typically handled via CSS media queries rather than separate mobile/desktop views.
+    // Consider removing this component entirely if responsive CSS (Bootstrap grid) is sufficient,
+    // or implement a JS interop call to detect screen size if runtime view switching is still needed.]
+
+    private async Task SwitchView()
+    {
+        var newView = CurrentView == "Mobile" ? "Desktop" : "Mobile";
+        CurrentView = newView;
+        AlternateView = newView == "Mobile" ? "Desktop" : "Mobile";
+        await ViewChanged.InvokeAsync(newView);
+    }
+}

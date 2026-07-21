@@ -1,0 +1,138 @@
+@page "/Portfolio"
+@rendermode InteractiveServer
+@inject RiskCalculator RiskCalculator
+@inject SimulationStateService SimulationState
+
+<PageTitle>Portfolio View - Risk Calculator</PageTitle>
+
+<div class="container">
+    <header>
+        <h2>Portfolio Analysis Dashboard</h2>
+    </header>
+
+    <NavigationControl />
+
+    <div class="content">
+        <PortfolioGridControl PortfolioDataLoaded="PortfolioGridControl_PortfolioDataLoaded" />
+
+        <div class="portfolio-insights">
+            <h4>Portfolio Insights</h4>
+            <table class="insights-table">
+                <tr>
+                    <td>Portfolio Last Updated:</td>
+                    <td><span>@lblLastUpdated</span></td>
+                </tr>
+                <tr>
+                    <td>Number of Holdings:</td>
+                    <td><span>@lblHoldingsCount</span></td>
+                </tr>
+                <tr>
+                    <td>Highest Risk Holding:</td>
+                    <td><span>@lblHighestRisk</span></td>
+                </tr>
+                <tr>
+                    <td>Lowest Risk Holding:</td>
+                    <td><span>@lblLowestRisk</span></td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <NavLink href="/" class="nav-link">
+            ← Back to Main
+        </NavLink>
+    </nav>
+</div>
+
+@code {
+    // Fields replacing ViewState
+    private Dictionary<string, object> portfolioInsights = new();
+    private DateTime lastAnalysisTime = DateTime.Now;
+
+    // Display fields replacing asp:Label controls
+    private string lblLastUpdated = "No data available";
+    private string lblHoldingsCount = "0";
+    private string lblHighestRisk = "N/A";
+    private string lblLowestRisk = "N/A";
+
+    protected override void OnInitialized()
+    {
+        // Increment portfolio view count in scoped state service
+        SimulationState.PortfolioViewCount++;
+
+        UpdatePortfolioInsights();
+    }
+
+    private void PortfolioGridControl_PortfolioDataLoaded(PortfolioDataEventArgs e)
+    {
+        var portfolioData = e.Holdings;
+
+        // Update state service
+        SimulationState.PortfolioViewCount++;
+        SimulationState.LastPortfolioView = DateTime.Now;
+        SimulationState.PortfolioData = portfolioData;
+
+        // Build insights from event data
+        portfolioInsights = new Dictionary<string, object>
+        {
+            ["TotalValue"] = e.TotalValue,
+            ["TotalVaR"] = e.TotalVaR,
+            ["RiskRatio"] = e.RiskRatio,
+            ["HoldingsCount"] = portfolioData.Count,
+            ["LastUpdated"] = e.LastUpdated
+        };
+
+        // Find highest and lowest risk holdings
+        var riskAnalysis = new List<(string Symbol, decimal RiskRatio)>();
+
+        foreach (var holding in portfolioData)
+        {
+            decimal varValue = RiskCalculator.CalculateVaR(holding.Key, holding.Value);
+            decimal riskRatioValue = (varValue / holding.Value) * 100;
+            riskAnalysis.Add((holding.Key, riskRatioValue));
+        }
+
+        if (riskAnalysis.Any())
+        {
+            var highestRisk = riskAnalysis.OrderByDescending(x => x.RiskRatio).First();
+            var lowestRisk = riskAnalysis.OrderBy(x => x.RiskRatio).First();
+
+            portfolioInsights["HighestRiskHolding"] = $"{highestRisk.Symbol} ({highestRisk.RiskRatio:F2}%)";
+            portfolioInsights["LowestRiskHolding"] = $"{lowestRisk.Symbol} ({lowestRisk.RiskRatio:F2}%)";
+        }
+
+        lastAnalysisTime = DateTime.Now;
+
+        UpdatePortfolioInsights();
+    }
+
+    private void UpdatePortfolioInsights()
+    {
+        if (portfolioInsights.Count > 0)
+        {
+            lblLastUpdated = portfolioInsights.ContainsKey("LastUpdated")
+                ? ((DateTime)portfolioInsights["LastUpdated"]).ToString("yyyy-MM-dd HH:mm:ss")
+                : "Never";
+
+            lblHoldingsCount = portfolioInsights.ContainsKey("HoldingsCount")
+                ? portfolioInsights["HoldingsCount"].ToString()!
+                : "0";
+
+            lblHighestRisk = portfolioInsights.ContainsKey("HighestRiskHolding")
+                ? portfolioInsights["HighestRiskHolding"].ToString()!
+                : "N/A";
+
+            lblLowestRisk = portfolioInsights.ContainsKey("LowestRiskHolding")
+                ? portfolioInsights["LowestRiskHolding"].ToString()!
+                : "N/A";
+        }
+        else
+        {
+            lblLastUpdated = "No data available";
+            lblHoldingsCount = "0";
+            lblHighestRisk = "N/A";
+            lblLowestRisk = "N/A";
+        }
+    }
+}
